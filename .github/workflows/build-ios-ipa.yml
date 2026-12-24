@@ -1,0 +1,62 @@
+name: Build iOS Universal IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build-ipa:
+    name: Build Universal iOS IPA
+    runs-on: macos-14
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Unpack iOS source archive
+        run: |
+          mkdir -p ios_build
+          unzip -o NailAcademyPro-iOS-src.zip -d ios_build
+          ls -la ios_build
+
+      - name: Install XcodeGen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+
+      - name: Generate Xcode Project
+        working-directory: ios_build
+        run: xcodegen generate
+
+      - name: Build Universal ARM64 Release App
+        working-directory: ios_build
+        run: |
+          xcodebuild -version
+          xcodebuild \
+            -project NailAcademyPro.xcodeproj \
+            -scheme NailAcademyPro \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            CONFIGURATION_BUILD_DIR="$PWD/build_output" \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            AD_HOC_CODE_SIGNING_ALLOWED=NO \
+            build
+
+      - name: Package Universal IPA
+        working-directory: ios_build
+        run: |
+          mkdir -p ipa_stage/Payload
+          cp -R build_output/NailAcademyPro.app ipa_stage/Payload/
+          cd ipa_stage
+          zip -r -9 ../NailAcademyPro-v1.1.0-Universal-iOS14plus.ipa Payload
+          cd ..
+          ls -lh NailAcademyPro-v1.1.0-Universal-iOS14plus.ipa
+
+      - name: Upload IPA Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: NailAcademyPro-v1.1.0-iOS-IPA
+          path: ios_build/NailAcademyPro-v1.1.0-Universal-iOS14plus.ipa
+          retention-days: 30
